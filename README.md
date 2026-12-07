@@ -9,7 +9,7 @@
 
 ---
 
-Stremio Ember runs the official Stremio app with a small local layer on top. It adds a **Plugins** tab to Settings, where every plugin is off until you turn it on. Your normal Stremio stays exactly as it is: Ember is a separate shortcut, and nothing in Stremio's install folder is changed.
+Stremio Ember runs the official Stremio app with a small local layer on top. It adds a **Plugins** tab to Stremio's sidebar, right under Addons and styled just like it, where every plugin is off until you turn it on. Your normal Stremio stays exactly as it is: Ember is a separate shortcut, and nothing in Stremio's install folder is changed.
 
 > **Unofficial.** Stremio Ember is a community project. It is not made by, affiliated with or endorsed by Stremio, MyAnimeList or AniSkip.
 
@@ -28,7 +28,7 @@ Stremio Ember runs the official Stremio app with a small local layer on top. It 
 
 Also built in:
 
-- **App icon picker**: five icons, or upload your own picture. It changes the shortcut, the title bar and the taskbar.
+- **App icon picker** (**Settings > Ember > App icon**): five icons, or upload your own picture. It changes the shortcut, the title bar and the taskbar.
 - **Styled subtitles**: ASS/SSA subtitles (karaoke, signs, positioning) render properly through Stremio's own player.
 
 AniSkip and MAL Sync work with anime from the **Anime Kitsu** addon and from **Cinemeta** (IMDb IDs), including seasons that MyAnimeList splits into parts.
@@ -57,7 +57,7 @@ Keep the folder where it is: the shortcut runs Stremio Ember from there.
 ### First launch
 
 - **Log in once.** Stremio Ember keeps its own login, separate from normal Stremio. Your addons, library and watch progress sync back from your account.
-- **Turn plugins on** in **Settings > Ember > Plugins**.
+- **Turn plugins on** in the **Plugins** tab in the sidebar (the plug icon under Addons).
 - Opening Stremio Ember closes normal Stremio if it's running (Stremio only allows one window at a time).
 
 ## Setting up MyAnimeList Sync
@@ -70,7 +70,7 @@ MAL Sync uses MyAnimeList's official API, so you register your own (free) app wi
    - **App Redirect URL**: `http://127.0.0.1:11471/__ember/mal/callback`
    - **Commercial / Non-Commercial**: Non-Commercial
    - The rest describes your personal use. Read MAL's API agreement before you accept it.
-3. In Stremio Ember, open **Settings > Ember > Plugins > MyAnimeList Sync > Settings**, paste your **Client ID** and click **Connect MyAnimeList**.
+3. In Stremio Ember, open the **Plugins** tab, enable **MyAnimeList Sync**, click its **Settings**, paste your **Client ID** and click **Connect MyAnimeList**.
 4. Approve in the browser tab that opens. The panel shows "Connected as …".
 
 Keep your Client ID to yourself (MAL's terms say not to share it). Your login token is stored only on your PC, in `data/mal.json`.

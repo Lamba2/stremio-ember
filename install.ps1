@@ -54,4 +54,4 @@ foreach ($lnk in $targets) {
 Write-Host "  Shortcuts created (Desktop + Start menu)"
 
 Write-Host "`nDone. Open 'Stremio Ember' from your Desktop or Start menu." -ForegroundColor Green
-Write-Host "Then go to Settings > Ember > Plugins to turn plugins on.`n"
+Write-Host "Then open the Plugins tab in the sidebar (under Addons) to turn plugins on.`n"

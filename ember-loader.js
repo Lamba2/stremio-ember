@@ -1,7 +1,7 @@
 // Stremio Ember loader, injected into Stremio's web UI by server.js.
 // - keeps the streaming server pointed at the proxy
 // - keeps the page see-through on the player (mpv draws video behind it)
-// - adds a "Plugins" tab to Settings (#/settings/plugins), one toggle per plugin (all off by default)
+// - adds a "Plugins" tab to the main sidebar (#/addons?ember=plugins) and "Settings > Ember > App icon"
 // Plugins live in StremioEmber/plugins/<id>/ with a manifest.json ({ id, name, description, author?, source?, license?, css?, js? }).
 // JS plugins either call Ember.define(id, { start(), stop(), settings(container) }) or are plain scripts that run on load.
 (() => {
@@ -237,25 +237,304 @@
     [data-ember-unselected] * { font-weight: 500 !important; }`;
   document.head.appendChild(style);
 
-  // ---- Settings: "Plugins" tab ----
-  // Everything is cloned from Stremio's own settings markup, so it matches the current build.
-  // Stremio doesn't know #/settings/plugins and keeps rendering its Interface page there;
-  // we hide that page and show ours in the same pane.
-  const ROUTE = "#/settings/plugins";
-  const onRoute = () => location.hash.split("?")[0] === ROUTE;
-  const PLUG_ICON =
-    '<path d="M176 64v96M336 64v96M128 160h256v72a128 128 0 0 1-256 0v-72ZM256 360v88" ' +
-    'style="fill:none;stroke:currentcolor;stroke-linecap:round;stroke-linejoin:round;stroke-width:32px"/>';
-  let selClass = null; // Stremio's hashed "selected" class for menu items
+  // ===================================================================================
+  // UI. Everything here is cloned from Stremio's own markup at runtime, so it looks exactly
+  // like the current build (class names carry build hashes, so they're never hard-coded).
+  //   - main sidebar: a "Plugins" tab under Addons  ->  #/addons?ember=plugins
+  //     (Stremio renders its Addons page there; we hide its list and show plugin cards)
+  //   - Settings: an "Ember > App icon" section    ->  #/settings/ember
+  // ===================================================================================
+  const PLUGINS_ROUTE = "#/addons?ember=plugins";
+  const SETTINGS_ROUTE = "#/settings/ember";
+  const onPlugins = () => location.hash === PLUGINS_ROUTE;
+  const onSettings = () => location.hash.split("?")[0] === SETTINGS_ROUTE;
 
-  function renderNav() {
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const svgIcon = (d, cls, stroke = true) =>
+    `<svg${cls ? ` class="${cls}"` : ""} viewBox="0 0 512 512"><path d="${d}" style="${stroke ? "fill:none;stroke:currentcolor;stroke-linecap:round;stroke-linejoin:round;stroke-width:32px" : "fill:currentcolor"}"/></svg>`;
+  const PLUG = "M176 64v96M336 64v96M128 160h256v72a128 128 0 0 1-256 0v-72ZM256 360v88";
+  const GEAR = "M256 176a80 80 0 1 0 0 160 80 80 0 0 0 0-160ZM416 256a160 160 0 0 0-2-24l46-36-44-76-54 22a158 158 0 0 0-42-24l-8-58h-88l-8 58a158 158 0 0 0-42 24l-54-22-44 76 46 36a160 160 0 0 0 0 48l-46 36 44 76 54-22a158 158 0 0 0 42 24l8 58h88l8-58a158 158 0 0 0 42-24l54 22 44-76-46-36a160 160 0 0 0 2-24Z";
+  const LINK = "M208 352h-64a96 96 0 0 1 0-192h64M304 160h64a96 96 0 0 1 0 192h-64M163 256h186";
+  const FOLDER = "M64 192v-72a40 40 0 0 1 40-40h75a40 40 0 0 1 28 12l29 28h172a40 40 0 0 1 40 40v32M64 192h384v200a40 40 0 0 1-40 40H104a40 40 0 0 1-40-40Z";
+  const IMAGE = "M112 96h288a48 48 0 0 1 48 48v224a48 48 0 0 1-48 48H112a48 48 0 0 1-48-48V144a48 48 0 0 1 48-48ZM64 336l112-96 112 96 64-48 96 80M336 208a1 1 0 1 0 0-2";
+
+  style.textContent += `
+    [data-ember-page] .em-icons{display:flex;gap:.85rem;flex-wrap:wrap;margin-top:1rem}
+    [data-ember-page] .em-icon{position:relative;width:6.5rem;display:flex;flex-direction:column;align-items:center;gap:.55rem;padding:.85rem .5rem;border-radius:var(--border-radius);background:var(--surface-background-color);border:2px solid transparent;cursor:pointer;font-size:.85rem;color:var(--foreground-color-primary);transition:border-color .15s}
+    [data-ember-page] .em-icon img{width:3.75rem;height:3.75rem;display:block}
+    [data-ember-page] .em-icon:hover{border-color:var(--surface-background-color)}
+    [data-ember-page] .em-icon.on{border-color:var(--accent-color)}
+    [data-ember-page] .em-icon-del{position:absolute;top:.3rem;right:.45rem;width:1.4rem;height:1.4rem;border-radius:50%;display:grid;place-items:center;font-size:1rem;line-height:1;opacity:0;background:rgba(0,0,0,.55);transition:opacity .15s}
+    [data-ember-page] .em-icon:hover .em-icon-del{opacity:.85}
+    [data-ember-page] .em-icon-del:hover{opacity:1;background:var(--danger-color, #dc2626)}
+    [data-ember-page] .em-icon-add{opacity:.6}
+    [data-ember-page] .em-icon-add:hover{opacity:1}
+    [data-ember-page] .em-icon-plus{width:3.75rem;height:3.75rem;display:grid;place-items:center;font-size:2rem;border:2px dashed currentColor;border-radius:var(--border-radius);opacity:.7}
+    [data-ember-page] .em-logo-img{display:block;width:100%;height:100%;object-fit:contain;padding:.75rem}
+    [data-ember-page] .em-panel{flex:0 0 100%;margin-top:1.25rem;padding:1.25rem .5rem 0;border-top:1px solid var(--surface-background-color);cursor:default}
+    [data-ember-page] .em-note{flex:0 0 100%;margin-top:.85rem;padding:0 .5rem;font-size:.9rem;opacity:.65}
+    [data-ember-page] .em-empty{opacity:.55;padding:2rem 1.5rem}
+    .em-menu{position:fixed;z-index:99990;min-width:12rem;padding:.4rem;border-radius:var(--border-radius);background:var(--modal-background-color, #15131f);box-shadow:0 12px 40px rgba(0,0,0,.55)}
+    .em-menu button{display:block;width:100%;text-align:left;padding:.7rem 1rem;border:0;border-radius:calc(var(--border-radius) * .7);background:none;color:var(--foreground-color-primary);font:inherit;cursor:pointer;opacity:.8}
+    .em-menu button:hover,.em-menu button.on{background:var(--surface-background-color);opacity:1}`;
+
+  const view = { filter: "all", q: "", open: new Set() }; // UI state survives re-renders
+  const FILTERS = { all: "All plugins", on: "Enabled", off: "Disabled" };
+
+  // ---------- main sidebar: "Plugins" under "Addons" ----------
+  function renderMainNav() {
+    const nav = document.querySelector('[class*="vertical-nav-bar-container-"]');
+    const addons = nav?.querySelector('a[href="#/addons"]');
+    if (!nav || !addons) return;
+    let item = nav.querySelector("[data-ember-nav]");
+    if (!item) {
+      item = addons.cloneNode(true);
+      item.dataset.emberNav = "";
+      item.classList.remove("selected");
+      item.setAttribute("href", PLUGINS_ROUTE);
+      item.title = "Plugins";
+      const label = item.querySelector('[class*="label-"]');
+      if (label) label.textContent = "Plugins";
+      const icon = item.querySelector("svg");
+      if (icon) { icon.setAttribute("viewBox", "0 0 512 512"); icon.innerHTML = `<path d="${PLUG}" style="fill:none;stroke:currentcolor;stroke-linecap:round;stroke-linejoin:round;stroke-width:36px"/>`; }
+      addons.after(item);
+    }
+    const on = onPlugins();
+    item.classList.toggle("selected", on);
+    // while on Plugins, make Stremio's own (still "selected") Addons tab look like any other tab
+    if (on && !addons.hasAttribute("data-ember-unselected")) {
+      const plain = [...nav.querySelectorAll("a")].find((a) => !a.classList.contains("selected") && a !== item);
+      if (plain) {
+        addons.setAttribute("data-ember-unselected", "");
+        copyLook(plain, addons);
+        copyLook(plain.querySelector("svg"), addons.querySelector("svg"));
+        copyLook(plain.querySelector('[class*="label-"]'), addons.querySelector('[class*="label-"]'));
+      }
+    } else if (!on && addons.hasAttribute("data-ember-unselected")) {
+      addons.removeAttribute("data-ember-unselected");
+      for (const n of [addons, addons.querySelector("svg"), addons.querySelector('[class*="label-"]')]) n?.removeAttribute("style");
+    }
+  }
+  function copyLook(from, to) {
+    if (!from || !to) return;
+    const cs = getComputedStyle(from);
+    for (const p of ["color", "background-color", "opacity", "fill", "font-weight"]) to.style.setProperty(p, cs.getPropertyValue(p), "important");
+  }
+
+  // ---------- Plugins page (inside Stremio's Addons page) ----------
+  // class names of Stremio's addon card parts, read from a real card / its stylesheet
+  function addonKit(container) {
+    const card = container.querySelector('[class*="addons-list-container-"] [class*="addon-container-"]');
+    if (!card) return null;
+    let installClass = null, logoImgClass = null;
+    for (const ss of document.styleSheets) {
+      try {
+        for (const r of ss.cssRules) {
+          installClass ||= /\.(install-button-container-[\w-]+)/.exec(r.selectorText || "")?.[1];
+          logoImgClass ||= /logo-container-[\w-]+ \.(logo-[\w-]+)/.exec(r.selectorText || "")?.[1];
+        }
+      } catch {}
+    }
+    return { card, installClass, logoImgClass };
+  }
+
+  function pluginCard(m, kit) {
+    const card = kit.card.cloneNode(true);
+    card.dataset.plugin = m.id;
+    card.removeAttribute("tabindex");
+    card.style.flexWrap = "wrap";
+    card.style.cursor = "default";
+    const q = (s) => card.querySelector(`[class*="${s}"]`);
+
+    const logoBox = q("logo-container-");
+    logoBox.replaceChildren();
+    if (m.logo) {
+      const img = el("img", kit.logoImgClass || "em-logo-img");
+      img.src = `/__ember/plugins/${m.id}/${m.logo}`;
+      img.alt = "";
+      if (m.logoCredit) img.title = m.logoCredit;
+      logoBox.append(img);
+    } else {
+      logoBox.innerHTML = svgIcon(PLUG);
+      logoBox.firstElementChild.style.cssText = "width:100%;height:100%;padding:1rem;color:var(--foreground-color-primary)";
+    }
+    const set = (s, text) => { const n = q(s); if (n) { n.textContent = text; n.title = text; } };
+    set("name-container-", m.name);
+    set("version-container-", "v." + (m.version || "1.0.0"));
+    set("types-container-", [m.css && !m.js ? "Theme" : "Plugin", m.ported && m.author ? `by ${m.author}` : "Stremio Ember", m.license].filter(Boolean).join(" · "));
+    set("description-container-", m.description || "");
+
+    // buttons: [Enable|Disable] like Install/Uninstall, then Settings / Source like "Share addon"
+    const buttons = q("buttons-container-");
+    const action = q("action-buttons-container-");
+    const uninstallTpl = q("uninstall-button-container-");
+    const shareTpl = q("share-button-container-");
+    const actionBtn = uninstallTpl.cloneNode(true);
+    const extra = [];
+    const mkShare = (label, iconPath, onClick) => {
+      const b = shareTpl.cloneNode(true);
+      b.title = label;
+      b.querySelector('[class*="label-"]').textContent = label;
+      const ico = b.querySelector("svg");
+      if (ico) { ico.setAttribute("viewBox", "0 0 512 512"); ico.innerHTML = `<path d="${iconPath}" style="fill:none;stroke:currentcolor;stroke-linecap:round;stroke-linejoin:round;stroke-width:32px"/>`; }
+      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); onClick(); });
+      return b;
+    };
+    const panel = el("div", "em-panel");
+    const note = el("div", "em-note");
+
+    const sync = () => {
+      const on = isOn(m.id);
+      actionBtn.className = uninstallTpl.className;
+      if (!on && kit.installClass) actionBtn.className = actionBtn.className.replace(/uninstall-button-container-[\w-]+/, kit.installClass);
+      actionBtn.title = on ? "Disable" : "Enable";
+      actionBtn.querySelector('[class*="label-"]').textContent = on ? "Disable" : "Enable";
+      action.replaceChildren(actionBtn);
+
+      extra.forEach((b) => b.remove());
+      extra.length = 0;
+      if (on && defs[m.id]?.settings) extra.push(mkShare(view.open.has(m.id) ? "Hide settings" : "Settings", GEAR, () => { view.open.has(m.id) ? view.open.delete(m.id) : view.open.add(m.id); sync(); }));
+      if (m.source) extra.push(mkShare("Source", LINK, () => window.open(m.source, "_blank")));
+      buttons.append(...extra);
+
+      panel.remove();
+      note.remove();
+      if (on && view.open.has(m.id) && defs[m.id]?.settings) {
+        panel.replaceChildren();
+        try { defs[m.id].settings(panel); } catch (e) { report("settings " + m.id, e); }
+        card.append(panel);
+      } else if (!on && needsReload(m)) {
+        note.textContent = "Disabled. Restart Stremio Ember to fully unload it.";
+        card.append(note);
+      }
+    };
+    shareTpl.remove();
+    actionBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const on = isOn(m.id);
+      localStorage.setItem(KEY(m.id), on ? "off" : "on");
+      on ? disable(m) : enable(m);
+      if (on) view.open.delete(m.id);
+      sync();
+      setTimeout(sync, 400); // js plugins need a moment to load before their settings exist
+      applyFilter();
+    });
+    card._sync = sync;
+    sync();
+    return card;
+  }
+
+  function applyFilter() {
+    const list = document.querySelector("[data-ember-page] [data-ember-list]");
+    if (!list) return;
+    let shown = 0;
+    for (const card of list.querySelectorAll("[data-plugin]")) {
+      const m = manifests.find((x) => x.id === card.dataset.plugin);
+      const text = `${m.name} ${m.description || ""} ${m.author || ""}`.toLowerCase();
+      const ok = (view.filter === "all" || (view.filter === "on") === isOn(m.id)) && (!view.q || text.includes(view.q));
+      card.style.display = ok ? "" : "none";
+      shown += ok;
+    }
+    list.querySelector(".em-empty")?.remove();
+    if (!shown) list.append(el("div", "em-empty", "No plugins match."));
+  }
+
+  function openMenu(anchor, items, onPick) {
+    document.querySelector(".em-menu")?.remove();
+    const menu = el("div", "em-menu");
+    for (const [k, label, on] of items) {
+      const b = el("button", on ? "on" : "", label);
+      b.addEventListener("click", (e) => { e.preventDefault(); menu.remove(); onPick(k); });
+      menu.append(b);
+    }
+    const r = anchor.getBoundingClientRect();
+    Object.assign(menu.style, { left: r.left + "px", top: r.bottom + 6 + "px", minWidth: r.width + "px" });
+    document.body.append(menu);
+    setTimeout(() => addEventListener("click", function close(ev) { if (!menu.contains(ev.target)) { menu.remove(); removeEventListener("click", close); } }), 0);
+  }
+
+  // Stremio's top bar (filters, "Add addon", search) cloned and rewired for plugins
+  function topBar(stockBar) {
+    const bar = stockBar.cloneNode(true);
+    const selects = bar.querySelectorAll('[class*="multiselect-menu-"]');
+    selects.forEach((s, i) => i > 0 && s.remove());
+    const filterBtn = selects[0]?.querySelector('[role="button"]');
+    if (filterBtn) {
+      const text = filterBtn.querySelector('[class*="text-"]');
+      if (text) text.textContent = FILTERS[view.filter];
+      filterBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openMenu(filterBtn, Object.entries(FILTERS).map(([k, l]) => [k, l, k === view.filter]), (k) => {
+          view.filter = k;
+          if (text) text.textContent = FILTERS[k];
+          applyFilter();
+        });
+      });
+    }
+    const add = bar.querySelector('[class*="add-button-container-"]');
+    if (add) {
+      add.title = "Open plugins folder";
+      const lbl = add.querySelector('[class*="label-"]');
+      if (lbl) lbl.textContent = "Plugins folder";
+      const ico = add.querySelector("svg");
+      if (ico) { ico.setAttribute("viewBox", "0 0 512 512"); ico.innerHTML = `<path d="${FOLDER}" style="fill:none;stroke:currentcolor;stroke-linecap:round;stroke-linejoin:round;stroke-width:36px"/>`; }
+      add.addEventListener("click", (e) => { e.preventDefault(); Ember.api("/__ember/plugins/open-folder", {}); });
+    }
+    const oldInput = bar.querySelector("input");
+    if (oldInput) {
+      const input = oldInput.cloneNode(false);
+      input.placeholder = "Search plugins";
+      input.value = view.q;
+      for (const ev of ["keydown", "keyup", "keypress"]) input.addEventListener(ev, (e) => e.stopPropagation()); // keep Stremio hotkeys quiet
+      input.addEventListener("input", () => { view.q = input.value.trim().toLowerCase(); applyFilter(); });
+      oldInput.replaceWith(input);
+      input.closest("label")?.setAttribute("title", "Search plugins");
+    }
+    return bar;
+  }
+
+  function renderPluginsPage() {
+    let ours = document.querySelector("[data-ember-page='plugins']");
+    const container = document.querySelector('[class*="addons-container-"]');
+    const stock = container?.querySelector('[class*="addons-content-"]:not([data-ember-page])');
+    if (!onPlugins()) {
+      ours?.remove();
+      document.querySelectorAll('[data-ember-hidden="plugins"]').forEach((e) => e.removeAttribute("data-ember-hidden"));
+      document.querySelector(".em-menu")?.remove();
+      return;
+    }
+    if (!stock || !manifests.length) return;
+    if (!stock.hasAttribute("data-ember-hidden")) stock.setAttribute("data-ember-hidden", "plugins");
+    if (ours?.isConnected && ours.dataset.count === String(manifests.length)) return;
+    const kit = addonKit(stock);
+    const stockBar = stock.querySelector('[class*="selectable-inputs-container-"]');
+    const stockList = stock.querySelector('[class*="addons-list-container-"]');
+    if (!kit || !stockBar || !stockList) return; // Stremio still loading its addon list
+    ours?.remove();
+
+    const page = stock.cloneNode(false);
+    page.removeAttribute("data-ember-hidden");
+    page.dataset.emberPage = "plugins";
+    page.dataset.count = String(manifests.length);
+    const list = stockList.cloneNode(false);
+    list.dataset.emberList = "";
+    for (const m of manifests) list.append(pluginCard(m, kit));
+    page.append(topBar(stockBar), list);
+    stock.after(page);
+    applyFilter();
+  }
+
+  // ---------- Settings > Ember > App icon ----------
+  let selClass = null; // Stremio's hashed "selected" class for settings menu items
+  function renderSettingsNav() {
     const nav = document.querySelector('nav[class*="menu-"]');
     // a menu item inside a real group (logged in, the profile card at the top is also a settings link)
     const tmpl = [...(nav?.querySelectorAll('a[href^="#/settings/"]:not([data-ember-nav])') || [])]
       .find((a) => a.closest('[class*="group-"]') && a.querySelector('[class*="item-label-"]'));
     if (!nav || !tmpl) return;
     selClass ||= [...nav.querySelectorAll("a")].flatMap((a) => [...a.classList]).find((c) => /^selected-/.test(c)) || null;
-
     let item = nav.querySelector("[data-ember-nav]");
     if (!item) {
       const group0 = tmpl.closest('[class*="group-"]');
@@ -264,18 +543,17 @@
       label.textContent = "Ember";
       item = tmpl.cloneNode(true);
       item.dataset.emberNav = "";
-      item.setAttribute("href", ROUTE);
-      item.title = "Plugins";
+      item.setAttribute("href", SETTINGS_ROUTE);
+      item.title = "App icon";
       if (selClass) item.classList.remove(selClass);
       const l = item.querySelector('[class*="item-label-"]');
-      if (l) l.textContent = "Plugins";
-      const svg = item.querySelector("svg");
-      if (svg) { svg.setAttribute("viewBox", "0 0 512 512"); svg.innerHTML = PLUG_ICON; }
+      if (l) l.textContent = "App icon";
+      const s = item.querySelector("svg");
+      if (s) { s.setAttribute("viewBox", "0 0 512 512"); s.innerHTML = `<path d="${IMAGE}" style="fill:none;stroke:currentcolor;stroke-linecap:round;stroke-linejoin:round;stroke-width:32px"/>`; }
       group.append(label, item);
       group0.after(group);
     }
-
-    const on = onRoute();
+    const on = onSettings();
     if (selClass) item.classList.toggle(selClass, on);
     for (const a of nav.querySelectorAll("a:not([data-ember-nav])")) {
       const mark = on && selClass && a.classList.contains(selClass);
@@ -283,73 +561,8 @@
     }
   }
 
-  // ---- Plugins page: addon-style cards (sizes/colors mirror Stremio's Addons tab, via its CSS variables) ----
-  const svg = (d) => `<svg viewBox="0 0 512 512"><path d="${d}" style="fill:none;stroke:currentcolor;stroke-linecap:round;stroke-linejoin:round;stroke-width:28px"/></svg>`;
-  const LOGOS = {
-    graphite: svg("M256 64a192 192 0 1 0 0 384c18 0 24-14 24-30 0-24-16-30-16-50 0-18 14-32 32-32h56c58 0 96-40 96-96 0-98-86-176-192-176ZM160 224a1 1 0 0 0 0 1M208 160a1 1 0 0 0 0 1M304 160a1 1 0 0 0 0 1M352 224a1 1 0 0 0 0 1"),
-    "mal-sync": svg("M96 256a160 160 0 0 1 280-106l40 42M416 256a160 160 0 0 1-280 106l-40-42M416 112v80h-80M96 400v-80h80"),
-    aniskip: svg("M96 112v288l192-144ZM288 112v288l192-144Z"),
-    "poster-size": svg("M80 80h144v144H80ZM288 80h144v144H288ZM80 288h144v144H80ZM288 288h144v144H288Z"),
-    "random-pick": svg("M96 96h320v320H96ZM176 176a1 1 0 0 0 0 1M336 176a1 1 0 0 0 0 1M256 256a1 1 0 0 0 0 1M176 336a1 1 0 0 0 0 1M336 336a1 1 0 0 0 0 1"),
-    "library-stats": svg("M80 432h352M128 400V240M224 400V128M320 400V288M416 400V192"),
-    "stream-quality-picker": svg("M96 144h192M352 144h64M96 256h64M224 256h192M96 368h256M416 368h0M320 112v64M192 224v64M384 336v64"),
-  };
-  const DEFAULT_LOGO = svg("M176 64v96M336 64v96M128 160h256v72a128 128 0 0 1-256 0v-72ZM256 360v88");
-
-  style.textContent += `
-    [data-ember-page] .em-h{font-size:1.05rem;font-weight:600;color:var(--foreground-color-primary);margin:1.75rem 0 .85rem}
-    [data-ember-page] .em-icons{display:flex;gap:.85rem;flex-wrap:wrap}
-    [data-ember-page] .em-icon{width:6.5rem;display:flex;flex-direction:column;align-items:center;gap:.55rem;padding:.85rem .5rem;border-radius:var(--border-radius);background:var(--surface-background-color);border:2px solid transparent;cursor:pointer;font-size:.85rem;color:var(--foreground-color-primary);transition:border-color .15s}
-    [data-ember-page] .em-icon img{width:3.75rem;height:3.75rem;display:block}
-    [data-ember-page] .em-icon:hover{border-color:var(--surface-background-color)}
-    [data-ember-page] .em-icon.on{border-color:var(--accent-color)}
-    [data-ember-page] .em-icon{position:relative}
-    [data-ember-page] .em-icon-del{position:absolute;top:.3rem;right:.45rem;width:1.4rem;height:1.4rem;border-radius:50%;display:grid;place-items:center;font-size:1rem;line-height:1;opacity:0;background:rgba(0,0,0,.55);transition:opacity .15s}
-    [data-ember-page] .em-icon:hover .em-icon-del{opacity:.85}
-    [data-ember-page] .em-icon-del:hover{opacity:1;background:var(--danger-color, #dc2626)}
-    [data-ember-page] .em-icon-add{opacity:.6}
-    [data-ember-page] .em-icon-add:hover{opacity:1}
-    [data-ember-page] .em-icon-plus{width:3.75rem;height:3.75rem;display:grid;place-items:center;font-size:2rem;border:2px dashed currentColor;border-radius:var(--border-radius);opacity:.7}
-    [data-ember-page] .em-toolbar{display:flex;gap:1rem;align-items:center;margin:1.75rem 0 1.25rem;flex-wrap:wrap}
-    [data-ember-page] .em-filter{display:flex;background:var(--surface-background-color);border-radius:3.5rem;padding:.3rem}
-    [data-ember-page] .em-filter button{border:0;background:none;color:var(--foreground-color-primary);opacity:.55;padding:.6rem 1.15rem;border-radius:3.5rem;font:inherit;font-weight:600;cursor:pointer}
-    [data-ember-page] .em-filter button.on{background:var(--overlay-background-color, rgba(255,255,255,.08));opacity:1}
-    [data-ember-page] .em-search{flex:1;min-width:12rem;display:flex;align-items:center;gap:.6rem;background:var(--surface-background-color);border-radius:3.5rem;padding:0 1.25rem;height:3.1rem}
-    [data-ember-page] .em-search input{flex:1;background:none;border:0;outline:0;color:var(--foreground-color-primary);font:inherit;font-size:1rem}
-    [data-ember-page] .em-search svg{width:1.2rem;height:1.2rem;opacity:.5;color:var(--foreground-color-primary)}
-    [data-ember-page] .em-card{display:flex;align-items:flex-start;flex-wrap:wrap;background:var(--surface-background-color);border:2px solid transparent;border-radius:var(--border-radius);padding:1.5rem;margin-bottom:1.25rem;color:var(--foreground-color-primary);transition:border-color .15s}
-    [data-ember-page] .em-card:hover{border-color:var(--surface-background-color)}
-    [data-ember-page] .em-logo{flex:0 0 auto;width:6.5rem;height:6.5rem;color:var(--foreground-color-primary)}
-    [data-ember-page] .em-logo svg{width:100%;height:100%;padding:1.15rem;display:block}
-    [data-ember-page] .em-logo img{width:100%;height:100%;padding:.5rem;display:block;object-fit:contain;border-radius:calc(var(--border-radius) * 2)}
-    [data-ember-page] .em-info{flex:1 1 0;min-width:12rem;display:flex;flex-wrap:wrap;align-items:baseline;padding:0 .5rem}
-    [data-ember-page] .em-name{font-size:1.6rem;padding:0 .5rem}
-    [data-ember-page] .em-version{flex:1 1 auto;opacity:.6;padding:0 .5rem;margin-top:.5rem}
-    [data-ember-page] .em-types{flex:0 0 100%;opacity:.4;padding:0 .5rem;margin-top:.5rem}
-    [data-ember-page] .em-desc{flex:0 0 100%;padding:0 .5rem;margin-top:.5rem;line-height:1.45}
-    [data-ember-page] .em-buttons{flex:0 0 auto;width:12.5rem;display:flex;flex-direction:column;gap:.85rem}
-    [data-ember-page] .em-btn{display:flex;align-items:center;justify-content:center;height:3.5rem;border-radius:3.5rem;padding:0 1rem;border:0;background:none;color:var(--foreground-color-primary);font:inherit;font-weight:700;font-size:1.1rem;cursor:pointer}
-    [data-ember-page] .em-btn.enable{background:var(--action-background-color)}
-    [data-ember-page] .em-btn.enable:hover{background:transparent;outline:var(--focus-outline-size, 2px) solid var(--action-background-color)}
-    [data-ember-page] .em-btn.disable{opacity:.3;outline:2px solid var(--foreground-color-primary)}
-    [data-ember-page] .em-btn.disable:hover{opacity:1}
-    [data-ember-page] .em-btn.plain{height:2.4rem;font-size:1rem;font-weight:600;opacity:.6}
-    [data-ember-page] .em-btn.plain:hover{opacity:1}
-    [data-ember-page] .em-panel{flex:0 0 100%;margin-top:1.25rem;padding:1.25rem .5rem 0;border-top:1px solid var(--surface-background-color)}
-    [data-ember-page] .em-note{flex:0 0 100%;margin-top:.85rem;padding:0 .5rem;font-size:.9rem;opacity:.65}
-    [data-ember-page] .em-empty{opacity:.55;padding:2rem .5rem}
-    @media (max-width: 900px){[data-ember-page] .em-buttons{width:100%;margin-top:1rem;flex-direction:row}[data-ember-page] .em-btn{flex:1}}`;
-
-  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const view = { filter: "all", q: "", open: new Set() }; // UI state survives re-renders
-
   function iconPicker() {
-    const wrap = el("div");
-    wrap.append(el("div", "em-h", "App icon"));
     const grid = el("div", "em-icons");
-    wrap.append(grid);
-
-    // hidden file picker for "+ Custom"
     const file = el("input");
     file.type = "file";
     file.accept = "image/png,image/jpeg,image/gif,image/bmp,image/x-icon,.ico";
@@ -365,8 +578,6 @@
       Ember.toast(`App icon: ${r.name}`, 2500);
       load();
     });
-    wrap.append(file);
-
     const load = () => Ember.api("/__ember/icons.json").then((icons) => {
       grid.replaceChildren();
       for (const ic of icons) {
@@ -401,148 +612,44 @@
       grid.append(add);
     });
     load();
+    const wrap = el("div");
+    wrap.append(grid, file);
     return wrap;
   }
 
-  function pluginCard(m) {
-    const card = el("div", "em-card");
-    card.dataset.plugin = m.id;
-    const logo = el("div", "em-logo");
-    if (m.logo) {
-      const img = el("img");
-      img.src = `/__ember/plugins/${m.id}/${m.logo}`;
-      img.alt = "";
-      if (m.logoCredit) img.title = m.logoCredit;
-      logo.append(img);
-    } else {
-      logo.innerHTML = LOGOS[m.id] || DEFAULT_LOGO;
-    }
-    const info = el("div", "em-info");
-    info.append(
-      el("div", "em-name", m.name),
-      el("div", "em-version", "v." + (m.version || "1.0.0")),
-      el("div", "em-types", [m.css && !m.js ? "Theme" : "Plugin", m.ported && m.author ? `by ${m.author}` : "Stremio Ember", m.license].filter(Boolean).join(" · ")),
-      el("div", "em-desc", m.description || ""),
-    );
-    const buttons = el("div", "em-buttons");
-    card.append(logo, info, buttons);
-
-    const panel = el("div", "em-panel");
-    const note = el("div", "em-note");
-
-    const sync = () => {
-      const on = isOn(m.id);
-      buttons.replaceChildren();
-      const main = el("button", "em-btn " + (on ? "disable" : "enable"), on ? "Disable" : "Enable");
-      main.addEventListener("click", (e) => {
-        e.preventDefault();
-        localStorage.setItem(KEY(m.id), on ? "off" : "on");
-        on ? disable(m) : enable(m);
-        if (on) view.open.delete(m.id);
-        sync();
-        setTimeout(sync, 400); // js plugins need a moment to load before their settings exist
-        applyFilter();
-      });
-      buttons.append(main);
-      if (on && defs[m.id]?.settings) {
-        const s = el("button", "em-btn plain", view.open.has(m.id) ? "Hide settings" : "Settings");
-        s.addEventListener("click", (e) => { e.preventDefault(); view.open.has(m.id) ? view.open.delete(m.id) : view.open.add(m.id); sync(); });
-        buttons.append(s);
-      }
-      if (m.source) {
-        const src = el("button", "em-btn plain", "Source");
-        src.addEventListener("click", (e) => { e.preventDefault(); window.open(m.source, "_blank"); });
-        buttons.append(src);
-      }
-
-      panel.remove();
-      note.remove();
-      if (on && view.open.has(m.id) && defs[m.id]?.settings) {
-        panel.replaceChildren();
-        try { defs[m.id].settings(panel); } catch (e) { report("settings " + m.id, e); }
-        card.append(panel);
-      } else if (!on && needsReload(m)) {
-        note.textContent = "Disabled. Restart Stremio Ember to fully unload it.";
-        card.append(note);
-      }
-    };
-    card._sync = sync;
-    sync();
-    return card;
-  }
-
-  function applyFilter() {
-    const list = document.querySelector("[data-ember-page] .em-list");
-    if (!list) return;
-    let shown = 0;
-    for (const card of list.querySelectorAll(".em-card")) {
-      const m = manifests.find((x) => x.id === card.dataset.plugin);
-      const text = `${m.name} ${m.description || ""} ${m.author || ""}`.toLowerCase();
-      const ok = (view.filter === "all" || (view.filter === "on") === isOn(m.id)) && (!view.q || text.includes(view.q));
-      card.style.display = ok ? "" : "none";
-      shown += ok;
-    }
-    list.querySelector(".em-empty")?.remove();
-    if (!shown) list.append(el("div", "em-empty", "No plugins match."));
-  }
-
-  function toolbar() {
-    const bar = el("div", "em-toolbar");
-    const seg = el("div", "em-filter");
-    for (const [k, label] of [["all", "All"], ["on", "Enabled"], ["off", "Disabled"]]) {
-      const b = el("button", view.filter === k ? "on" : "", label);
-      b.addEventListener("click", (e) => { e.preventDefault(); view.filter = k; seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); applyFilter(); });
-      seg.append(b);
-    }
-    const search = el("label", "em-search");
-    search.innerHTML = svg("M224 96a128 128 0 1 0 0 256 128 128 0 0 0 0-256ZM320 320l96 96");
-    const input = el("input");
-    input.placeholder = "Search plugins";
-    input.value = view.q;
-    for (const ev of ["keydown", "keyup", "keypress"]) input.addEventListener(ev, (e) => e.stopPropagation()); // keep Stremio hotkeys quiet
-    input.addEventListener("input", () => { view.q = input.value.trim().toLowerCase(); applyFilter(); });
-    search.append(input);
-    bar.append(seg, search);
-    return bar;
-  }
-
-  function renderPage() {
-    let ours = document.querySelector("[data-ember-page]");
-    if (!onRoute()) {
+  function renderSettingsPage() {
+    let ours = document.querySelector("[data-ember-page='settings']");
+    if (!onSettings()) {
       ours?.remove();
-      document.querySelectorAll("[data-ember-hidden]").forEach((e) => e.removeAttribute("data-ember-hidden"));
+      document.querySelectorAll('[data-ember-hidden="settings"]').forEach((e) => e.removeAttribute("data-ember-hidden"));
       return;
     }
     const pane = document.querySelector('[class*="settings-content-"] [class*="pane-"]');
     const stock = pane && [...pane.children].find((c) => !c.hasAttribute("data-ember-page"));
     if (!pane || !stock) return;
-    if (!stock.hasAttribute("data-ember-hidden")) stock.setAttribute("data-ember-hidden", "");
-    if (ours && ours.parentElement === pane && ours.dataset.count === String(manifests.length)) return;
-
+    if (!stock.hasAttribute("data-ember-hidden")) stock.setAttribute("data-ember-hidden", "settings");
+    if (ours?.isConnected) return;
     const head = stock.querySelector('[class*="head-"]');
-    if (!head || !manifests.length) return;
-    ours?.remove();
-
+    if (!head) return;
     const page = stock.cloneNode(false);
     page.removeAttribute("data-ember-hidden");
-    page.dataset.emberPage = "";
-    page.dataset.count = String(manifests.length);
+    page.dataset.emberPage = "settings";
     const h = head.cloneNode(true);
-    h.querySelector("h1, [class*='title-']").textContent = "Plugins";
+    h.querySelector("h1, [class*='title-']").textContent = "App icon";
     const scope = h.querySelector("p");
-    if (scope) scope.textContent = "Stremio Ember · saved on this device";
-    const list = el("div", "em-list");
-    for (const m of manifests) list.append(pluginCard(m));
-    page.append(h, iconPicker(), el("div", "em-h", "Plugins"), toolbar(), list);
+    if (scope) scope.textContent = "Stremio Ember · shortcut, title bar and taskbar";
+    page.append(h, iconPicker());
     pane.append(page);
-    applyFilter();
   }
 
   function renderAll() {
     markPlayer();
-    if (!location.hash.startsWith("#/settings")) return;
-    try { renderNav(); } catch (e) { report("nav", e); }
-    try { renderPage(); } catch (e) { report("page", e); }
+    try { renderMainNav(); } catch (e) { report("main nav", e); }
+    try { renderPluginsPage(); } catch (e) { report("plugins page", e); }
+    if (location.hash.startsWith("#/settings")) {
+      try { renderSettingsNav(); } catch (e) { report("settings nav", e); }
+    }
+    try { renderSettingsPage(); } catch (e) { report("settings page", e); }
   }
   // one line per distinct failure into error.log, so problems in the desktop app are visible
   const reported = new Set();
@@ -559,6 +666,10 @@
   let lastHash = location.hash;
   setInterval(() => { if (location.hash !== lastHash) { lastHash = location.hash; renderAll(); } }, 200);
   renderAll();
+
+  // Desktop app: (re)apply the chosen app icon now that the real window definitely exists.
+  // (The launcher also tries, but Stremio can still reset its icon while it starts up.)
+  if (window.chrome?.webview) setTimeout(() => Ember.api("/__ember/icon/apply", {}).catch(() => {}), 1500);
 
   fetch("/__ember/plugins.json").then((r) => r.json()).then((list) => {
     manifests = list;

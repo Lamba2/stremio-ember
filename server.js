@@ -156,10 +156,10 @@ async function prefetch(ssPath, from, to) {
   log(`prefetch done: ${(got / 1048576).toFixed(1)} MB at ${(from * 100).toFixed(1)}%`);
 }
 // updates the desktop shortcut + the open Stremio window (title bar, taskbar)
-function applyIcon(id, waitSeconds = 0) {
+function applyIcon(id, waitSeconds = 0, shortcut = true) {
   require("child_process").spawn("powershell", [
     "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "set-icon.ps1"),
-    "-Icon", iconFile(id), "-WaitSeconds", String(waitSeconds),
+    "-Icon", iconFile(id), "-WaitSeconds", String(waitSeconds), ...(shortcut ? [] : ["-NoShortcut"]),
   ], { windowsHide: true, stdio: "ignore" }).on("error", (e) => log("icon: " + e.message));
 }
 
@@ -272,6 +272,17 @@ async function ember(req, res, url) {
     if (!png) return json(res, 404, { error: "not found" });
     res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" });
     return res.end(png);
+  }
+  // the page calls this once it has loaded, so the saved icon is applied to the real window
+  if (p === "/__ember/icon/apply" && req.method === "POST") {
+    const id = emberSettings().icon || "ring";
+    if (fs.existsSync(iconFile(id))) applyIcon(id, 0, false);
+    return json(res, 200, { ok: true });
+  }
+  // "Plugins folder" button: show the plugins folder in Explorer
+  if (p === "/__ember/plugins/open-folder" && req.method === "POST") {
+    require("child_process").spawn("explorer.exe", [PLUGINS], { detached: true, stdio: "ignore" }).unref();
+    return json(res, 200, { ok: true });
   }
   if (p === "/__ember/icon" && req.method === "POST") {
     const { id } = await readBody(req);
