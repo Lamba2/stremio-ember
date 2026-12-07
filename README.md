@@ -1,4 +1,4 @@
-﻿<p align="center">
+<p align="center">
   <img src="docs/banner.png" alt="Stremio Ember" width="820">
 </p>
 
@@ -71,7 +71,7 @@ MAL Sync uses MyAnimeList's official API, so you register your own (free) app wi
    - **Commercial / Non-Commercial**: Non-Commercial
    - The rest describes your personal use. Read MAL's API agreement before you accept it.
 3. In Stremio Ember, open **Settings > Ember > Plugins > MyAnimeList Sync > Settings**, paste your **Client ID** and click **Connect MyAnimeList**.
-4. Approve in the browser tab that opens. The panel shows "Connected as â€¦".
+4. Approve in the browser tab that opens. The panel shows "Connected as …".
 
 Keep your Client ID to yourself (MAL's terms say not to share it). Your login token is stored only on your PC, in `data/mal.json`.
 
@@ -90,11 +90,11 @@ This removes the shortcuts and stops the background proxy. Then delete the folde
 ## How it works
 
 ```
-Stremio app â”€â”€loads its UI fromâ”€â”€â–¶ http://127.0.0.1:11471  (Stremio Ember proxy, server.js)
-                                        â”‚
-                                        â”œâ”€ web.stremio.com            official Stremio UI, plus ember-loader.js
-                                        â”œâ”€ /__ss/ â†’ 127.0.0.1:11470   Stremio's local streaming server
-                                        â””â”€ /__ember/â€¦                 plugins, app icon, MAL Sync, AniSkip
+Stremio app ──loads its UI from──▶ http://127.0.0.1:11471  (Stremio Ember proxy, server.js)
+                                        │
+                                        ├─ web.stremio.com            official Stremio UI, plus ember-loader.js
+                                        ├─ /__ss/ → 127.0.0.1:11470   Stremio's local streaming server
+                                        └─ /__ember/…                 plugins, app icon, MAL Sync, AniSkip
 ```
 
 - Stremio 5 can load its interface from any address (`--webui-url`). The launcher starts a small Node.js proxy and opens Stremio pointed at it.
