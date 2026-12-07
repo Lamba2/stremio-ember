@@ -156,12 +156,28 @@ async function prefetch(ssPath, from, to) {
   log(`prefetch done: ${(got / 1048576).toFixed(1)} MB at ${(from * 100).toFixed(1)}%`);
 }
 // updates the desktop shortcut + the open Stremio window (title bar, taskbar)
-function applyIcon(id, waitSeconds = 0, shortcut = true) {
-  require("child_process").spawn("powershell", [
-    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "set-icon.ps1"),
-    "-Icon", iconFile(id), "-WaitSeconds", String(waitSeconds), ...(shortcut ? [] : ["-NoShortcut"]),
-  ], { windowsHide: true, stdio: "ignore" }).on("error", (e) => log("icon: " + e.message));
+// A long-running PowerShell helper (icon-host.ps1) does the actual work: it compiles the Windows
+// API bits once, so each change after that is instant instead of ~2.5s per click.
+let iconHost = null;
+function getIconHost() {
+  if (iconHost && iconHost.exitCode === null && !iconHost.killed) return iconHost;
+  iconHost = require("child_process").spawn("powershell", [
+    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "icon-host.ps1"),
+  ], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  iconHost.on("error", (e) => { log("icon helper: " + e.message); iconHost = null; });
+  iconHost.on("exit", () => { iconHost = null; });
+  iconHost.stdout.on("data", (d) => {
+    for (const line of String(d).split(/\r?\n/)) if (line && line !== "ok" && line !== "ready" && line !== "no window") log("icon helper: " + line);
+  });
+  iconHost.stderr.on("data", (d) => log("icon helper: " + String(d).trim().slice(0, 300)));
+  return iconHost;
 }
+// updates the open Stremio window (title bar, taskbar) and, unless shortcut=false, the shortcuts
+function applyIcon(id, shortcut = true) {
+  try { getIconHost().stdin.write(`${shortcut ? 1 : 0}\t${iconFile(id)}\n`); }
+  catch (e) { log("icon: " + e.message); }
+}
+getIconHost(); // warm it up now, so the first click is instant too
 
 // ---------- plugins ----------
 function listPlugins() {
@@ -276,7 +292,7 @@ async function ember(req, res, url) {
   // the page calls this once it has loaded, so the saved icon is applied to the real window
   if (p === "/__ember/icon/apply" && req.method === "POST") {
     const id = emberSettings().icon || "ring";
-    if (fs.existsSync(iconFile(id))) applyIcon(id, 0, false);
+    if (fs.existsSync(iconFile(id))) applyIcon(id, false);
     return json(res, 200, { ok: true });
   }
   // "Plugins folder" button: show the plugins folder in Explorer
