@@ -46,12 +46,36 @@ const json = (res, code, obj) => {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(obj));
 };
+// JSON bodies are tiny; anything over 64 KB is dropped (and the connection closed)
+const MAX_JSON = 64 * 1024;
 const readBody = (req) =>
   new Promise((resolve) => {
     let b = "";
-    req.on("data", (c) => (b += c));
+    req.on("data", (c) => {
+      b += c;
+      if (b.length > MAX_JSON) { req.destroy(); resolve({}); }
+    });
     req.on("end", () => { try { resolve(JSON.parse(b || "{}")); } catch { resolve({}); } });
   });
+
+// Only answer requests addressed to this proxy by its loopback name. A malicious site using
+// DNS rebinding (its own domain pointed at 127.0.0.1) sends its own domain as Host and is refused.
+const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+
+// Content-Security-Policy for the Stremio page: only scripts from this proxy, the hosts Stremio
+// itself loads, and (if Stremio ever adds any) its own inline scripts by hash. Injected
+// <script> tags or onerror= attributes from bad data can't run.
+const crypto = require("crypto");
+function cspFor(html) {
+  const hashes = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map((m) => `'sha256-${crypto.createHash("sha256").update(m[1]).digest("base64")}'`);
+  return [
+    `script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com http://www.gstatic.com https://appleid.cdn-apple.com ${hashes.join(" ")}`.trim(),
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join("; ");
+}
 
 // ---------- app icon ----------
 const ICON_DIR = path.join(__dirname, "icons");
@@ -258,8 +282,8 @@ async function ember(req, res, url) {
   }
   if (p === "/__ember/log" && req.method === "POST") {
     let b = "";
-    req.on("data", (c) => (b += c));
-    return req.on("end", () => (log("PAGE " + b.slice(0, 500)), res.end()));
+    req.on("data", (c) => { b += c; if (b.length > 4096) req.destroy(); });
+    return req.on("end", () => (log("PAGE " + b.slice(0, 500).replace(/[\r\n]+/g, " ")), res.end()));
   }
   if (p === "/__ember/events") {
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
@@ -308,6 +332,10 @@ async function ember(req, res, url) {
 // ---------- server ----------
 http
   .createServer((req, res) => {
+    if (!ALLOWED_HOSTS.has(String(req.headers.host || "").toLowerCase())) {
+      res.writeHead(421, { "content-type": "text/plain" });
+      return res.end("Misdirected request");
+    }
     const url = new URL(req.url, SELF_ORIGIN);
 
     if (url.pathname.startsWith("/__ember/")) return void ember(req, res, url);
@@ -360,7 +388,7 @@ http
       upRes.on("data", (c) => (body += c));
       upRes.on("end", () => {
         body = body.replace("</head>", INJECT + "</head>");
-        const h = { ...upRes.headers, "cache-control": "no-store" };
+        const h = { ...upRes.headers, "cache-control": "no-store", "content-security-policy": cspFor(body) };
         delete h["content-length"];
         res.writeHead(upRes.statusCode, h);
         res.end(body);
