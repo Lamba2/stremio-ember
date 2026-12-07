@@ -1,0 +1,11 @@
+# personal data: settings, MAL login token, custom icons/avatar, cached ID lists
+data/
+error.log
+
+# extracted on each PC by install.ps1 / uploaded by the user
+icons/stremio.ico
+icons/custom-*.ico
+
+node_modules/
+.DS_Store
+Thumbs.db

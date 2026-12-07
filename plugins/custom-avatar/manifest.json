@@ -1,0 +1,8 @@
+{
+  "id": "custom-avatar",
+  "name": "Custom Avatar",
+  "description": "Use your own picture as your profile avatar (shows in Stremio Ember on this PC).",
+  "version": "1.0.0",
+  "js": "plugin.js",
+  "logo": "logo.svg"
+}

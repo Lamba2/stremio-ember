@@ -1,0 +1,9 @@
+{
+    "id":  "aniskip",
+    "name":  "AniSkip",
+    "description":  "Skip anime openings, endings and recaps. Times from the AniSkip community database.",
+    "js":  "plugin.js",
+    "version":  "1.1.0",
+    "logo":  "logo.png",
+    "logoCredit":  "Logo from aniskip-extension by Lexes Jan Mantiquilla (MIT, see LOGO-LICENSE)"
+}

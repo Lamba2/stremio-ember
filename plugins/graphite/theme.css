@@ -1,0 +1,117 @@
+/*
+  Stremio theme: "Graphite" (first pass)
+  Purple removed. Neutral near-black, warm off-white text, one amber accent,
+  hairline borders instead of glows.
+
+  Class names carry build hashes (board-row-CoJrZ), so elements are matched
+  by prefix: [class*="board-row-"]. Stock values are in the comments.
+*/
+
+:root {
+  --gr-bg: #0c0c0d;
+  --gr-bg-2: #141415;
+  --gr-line: rgba(255, 255, 255, 0.08);
+  --gr-text: #ece9e4;
+  --gr-muted: #8f8b85;
+  --gr-accent: #e8a33d;
+
+  --background-color-primary: var(--gr-bg);       /* rgb(12, 11, 17) */
+  --background-color-secondary: var(--gr-bg-2);   /* rgb(26, 23, 62) */
+  --modal-background-color: #121213;              /* rgb(15, 13, 32) */
+  --drop-shadow-color: #000;                      /* rgb(15, 13, 32) */
+  --overlay-background-color: rgba(0, 0, 0, 0.7); /* rgba(8, 8, 23, 0.65) */
+  --surface-background-color: rgba(255, 255, 255, 0.04);
+  --foreground-color-primary: var(--gr-text);
+  --foreground-color-secondary: var(--gr-muted);
+  --accent-color: var(--gr-accent);               /* #7b5bf5 */
+  --accent-background-color: var(--gr-accent);
+  --accent-foreground-color: #141415;
+  --outer-glow: none;
+  --border-radius: 0.5rem;                        /* 0.75rem */
+}
+
+/* flat background instead of the purple diagonal gradient */
+body {
+  background: var(--gr-bg) !important;
+}
+/* the player: mpv draws the video *behind* the page, so it must stay see-through.
+   theme-loader.js sets html[data-ember-player] while a video is open. */
+html[data-ember-player],
+html[data-ember-player] body {
+  background: transparent !important;
+}
+
+/* top + side bars: hairline separators */
+[class*="horizontal-nav-bar-container-"] {
+  border-bottom: 1px solid var(--gr-line);
+}
+[class*="vertical-nav-bar-container-"] {
+  border-right: 1px solid var(--gr-line);
+}
+
+/* side nav: selected tab gets an accent bar instead of a purple icon */
+[class*="nav-tab-button-container-"] {
+  position: relative;
+}
+[class*="nav-tab-button-container-"].selected [class*="icon-"] {
+  color: var(--gr-text) !important;
+  opacity: 1;
+}
+[class*="nav-tab-button-container-"].selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 25%;
+  bottom: 25%;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--gr-accent);
+}
+[class*="nav-tab-button-container-"]:not(.selected):hover [class*="icon-"] {
+  opacity: 0.8;
+}
+
+/* search bar: flat with a hairline, accent on focus */
+[class*="search-bar-container-"] {
+  background: var(--gr-bg-2) !important;
+  border: 1px solid var(--gr-line) !important;
+  border-radius: 0.5rem !important;
+}
+[class*="search-bar-container-"]:focus-within {
+  border-color: var(--gr-accent) !important;
+}
+
+/* row headers: bigger, bolder */
+[class*="meta-row-container-"] [class*="header-container-"] [class*="title-"] {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+[class*="see-all-container-"] {
+  color: var(--gr-muted);
+}
+[class*="see-all-container-"]:hover {
+  color: var(--gr-accent);
+}
+
+/* posters: tighter corners, white ring + slight lift on hover, no glow */
+[class*="poster-container-"] {
+  border-radius: 0.5rem !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+[class*="meta-item-container-"]:hover [class*="poster-container-"],
+[class*="meta-item-container-"].hovered [class*="poster-container-"] {
+  transform: translateY(-3px);
+  box-shadow: 0 0 0 2px var(--gr-text), 0 12px 28px rgba(0, 0, 0, 0.6) !important;
+}
+[class*="title-bar-container-"] [class*="title-label-"] {
+  color: var(--gr-muted);
+}
+[class*="meta-item-container-"]:hover [class*="title-label-"] {
+  color: var(--gr-text);
+}
+
+/* thin neutral scrollbars */
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15) !important;
+}

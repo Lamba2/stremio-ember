@@ -1,0 +1,12 @@
+{
+    "id":  "stream-quality-picker",
+    "name":  "Stream Quality Picker",
+    "description":  "Groups streams by resolution with badges, seeder bars and Best Pick buttons.",
+    "author":  "JZOnTheGit",
+    "source":  "https://github.com/JZOnTheGit/stream-quality-picker",
+    "license":  "MIT",
+    "ported":  true,
+    "js":  "plugin.js",
+    "version":  "1.4.0",
+    "logo":  "logo.svg"
+}

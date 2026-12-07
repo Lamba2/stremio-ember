@@ -1,0 +1,8 @@
+{
+    "id":  "graphite",
+    "name":  "Graphite theme",
+    "description":  "Flat near-black UI, amber accent, hairline borders.",
+    "css":  "theme.css",
+    "version":  "1.0.0",
+    "logo":  "logo.svg"
+}
